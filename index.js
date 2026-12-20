@@ -4,8 +4,9 @@ const nodemailer = require('nodemailer');
 const cors = require('cors');
 const axios = require('axios');
 const { getFirebase, isConfigured } = require('./firebase');
-const { VALID_SLUGS, testimonialMatchesCategory } = require('./testimonialCategories');
-const { validateTestimonial, ROLES } = require('./testimonialValidation');
+const { DbTimeoutError, withTimeout, makeDbErrorResponse } = require('./dbHelpers');
+const { createProgramRouter, defaultJsonExceptPrograms, readValidTags } = require('./programRoutes');
+const { createTestimonialRouter } = require('./testimonialRoutes');
 const { buildNotification, buildConfirmationText, hasRequiredContactFields } = require('./contactEmail');
 
 const app = express();
@@ -41,7 +42,8 @@ app.use(cors({
     allowedHeaders: ['Content-Type', 'Authorization'],
     credentials: true
 }));
-app.use(express.json());
+// 100 kb JSON limit everywhere except the programs routes, which parse their own (larger) body after auth.
+app.use(defaultJsonExceptPrograms());
 
 const createTransporter = async () => {
     try {
@@ -150,36 +152,11 @@ app.post('/api/validate-email', async (req, res) => {
     }
 });
 
-// ---- Testimonials (Firebase Realtime Database) ----
-const DB_TIMEOUT_MS = 10000;
-const TESTIMONIALS_PATH = 'testimonials';
-
-class DbTimeoutError extends Error { }
-
-const withTimeout = (promise, ms = DB_TIMEOUT_MS) => {
-    let timer;
-    const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new DbTimeoutError('Database timeout')), ms);
-    });
-    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-};
+// ---- Admin auth, programs and testimonials (Firebase Realtime Database) ----
+const dbErrorResponse = makeDbErrorResponse('Testimonials');
 
 const notConfiguredResponse = (res) =>
     res.status(503).json({ status: "error", message: "Testimonials service is not configured" });
-
-const dbErrorResponse = (res, error, action) => {
-    if (error instanceof DbTimeoutError) {
-        console.error(`Testimonials ${action}: database timed out`);
-        return res.status(503).json({
-            status: "error",
-            message: action === 'list' || action === 'auth'
-                ? "The database did not respond in time. Please try again."
-                : "The database did not respond in time. Your change may still be applied later, so check before retrying."
-        });
-    }
-    console.error(`Testimonials ${action} failed:`, error && error.code ? error.code : 'unknown error');
-    return res.status(503).json({ status: "error", message: "Testimonials service is temporarily unavailable" });
-};
 
 const requireAdmin = async (req, res, next) => {
     if (!isConfigured()) return notConfiguredResponse(res);
@@ -212,130 +189,20 @@ const requireAdmin = async (req, res, next) => {
     next();
 };
 
-const toArray = (v) => {
-    if (Array.isArray(v)) return v.filter((x) => typeof x === 'string');
-    if (v && typeof v === 'object') return Object.values(v).filter((x) => typeof x === 'string');
-    return [];
-};
-
-const normalizeTestimonial = (id, r) => {
-    const rec = r && typeof r === 'object' ? r : {};
-    return {
-        id,
-        pictureUrl: typeof rec.pictureUrl === 'string' ? rec.pictureUrl : null,
-        reviewerName: typeof rec.reviewerName === 'string' ? rec.reviewerName : '',
-        reviewerRole: rec.reviewerRole === 'Parent/Guardian' ? 'Parent/Guardian' : 'Student',
-        gradeLevel: typeof rec.gradeLevel === 'string' ? rec.gradeLevel : '',
-        isVerified: rec.isVerified === true,
-        reviewDate: typeof rec.reviewDate === 'string' ? rec.reviewDate : '',
-        categories: toArray(rec.categories),
-        quote: typeof rec.quote === 'string' ? rec.quote : '',
-        rating: Number.isInteger(rec.rating) ? rec.rating : null,
-        createdAt: typeof rec.createdAt === 'string' ? rec.createdAt : '',
-        updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : ''
-    };
-};
-
-// Ids that could be unsafe as RTDB paths are treated as "not found".
-const isSafeId = (id) =>
-    typeof id === 'string' && id.length > 0 && id.length <= 128 &&
-    !/[.#$\[\]\/\u0000-\u001f\u007f]/.test(id);
-
 app.get('/api/admin/session', requireAdmin, (req, res) => {
     res.status(200).json({ status: "success", data: { email: req.adminEmail } });
 });
 
-app.get('/api/testimonials', async (req, res) => {
-    const { category, role } = req.query;
-    if (category !== undefined && (typeof category !== 'string' || !VALID_SLUGS.has(category))) {
-        return res.status(400).json({ status: "error", message: "Unknown category" });
-    }
-    if (role !== undefined && (typeof role !== 'string' || !ROLES.includes(role))) {
-        return res.status(400).json({ status: "error", message: "Unknown role" });
-    }
-    if (!isConfigured()) return notConfiguredResponse(res);
+const getDb = () => (isConfigured() ? getFirebase().db : null);
 
-    try {
-        const snapshot = await withTimeout(getFirebase().db.ref(TESTIMONIALS_PATH).once('value'));
-        const raw = snapshot.val() || {};
-        let list = Object.keys(raw).map((id) => normalizeTestimonial(id, raw[id]));
-        if (category) list = list.filter((t) => testimonialMatchesCategory(t.categories, category));
-        if (role) list = list.filter((t) => t.reviewerRole === role);
-        list.sort((a, b) =>
-            b.reviewDate.localeCompare(a.reviewDate) || b.createdAt.localeCompare(a.createdAt));
-        res.status(200).json({ status: "success", data: list });
-    } catch (error) {
-        dbErrorResponse(res, error, 'list');
-    }
-});
-
-app.post('/api/testimonials', requireAdmin, async (req, res) => {
-    const { value, errors } = validateTestimonial(req.body);
-    if (Object.keys(errors).length) {
-        return res.status(400).json({ status: "error", message: "Validation failed", errors });
-    }
-
-    try {
-        const now = new Date().toISOString();
-        const ref = getFirebase().db.ref(TESTIMONIALS_PATH).push();
-        const record = { ...value, createdAt: now, updatedAt: now };
-        await withTimeout(ref.set(record));
-        res.status(201).json({ status: "success", data: normalizeTestimonial(ref.key, record) });
-    } catch (error) {
-        dbErrorResponse(res, error, 'create');
-    }
-});
-
-app.put('/api/testimonials/:id', requireAdmin, async (req, res) => {
-    const { id } = req.params;
-    if (!isSafeId(id)) {
-        return res.status(404).json({ status: "error", message: "Testimonial not found" });
-    }
-    const { value, errors } = validateTestimonial(req.body);
-    if (Object.keys(errors).length) {
-        return res.status(400).json({ status: "error", message: "Validation failed", errors });
-    }
-
-    try {
-        const ref = getFirebase().db.ref(`${TESTIMONIALS_PATH}/${id}`);
-        const now = new Date().toISOString();
-        const result = await withTimeout(ref.transaction((current) => {
-            // The first run may see a null local cache; returning null is a no-op that
-            // forces a retry with the real server value if the record exists.
-            if (current === null || typeof current !== 'object') return null;
-            const createdAt = typeof current.createdAt === 'string' ? current.createdAt : now;
-            return { ...value, createdAt, updatedAt: now };
-        }));
-        if (!result.committed || !result.snapshot.exists()) {
-            return res.status(404).json({ status: "error", message: "Testimonial not found" });
-        }
-        res.status(200).json({ status: "success", data: normalizeTestimonial(id, result.snapshot.val()) });
-    } catch (error) {
-        dbErrorResponse(res, error, 'update');
-    }
-});
-
-app.delete('/api/testimonials/:id', requireAdmin, async (req, res) => {
-    const { id } = req.params;
-    if (!isSafeId(id)) {
-        return res.status(404).json({ status: "error", message: "Testimonial not found" });
-    }
-
-    try {
-        const ref = getFirebase().db.ref(`${TESTIMONIALS_PATH}/${id}`);
-        let existed = false;
-        await withTimeout(ref.transaction((current) => {
-            existed = current !== null;
-            return null;
-        }));
-        if (!existed) {
-            return res.status(404).json({ status: "error", message: "Testimonial not found" });
-        }
-        res.status(200).json({ status: "success", message: "Testimonial deleted" });
-    } catch (error) {
-        dbErrorResponse(res, error, 'delete');
-    }
-});
+app.use('/api', createProgramRouter({ getDb, requireAdmin, withTimeout, DbTimeoutError }));
+app.use('/api', createTestimonialRouter({
+    getDb,
+    requireAdmin,
+    withTimeout,
+    DbTimeoutError,
+    loadValidTags: () => readValidTags(getFirebase().db, withTimeout)
+}));
 
 app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);

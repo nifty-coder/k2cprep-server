@@ -1,12 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateTestimonial } = require('./testimonialValidation');
+const { validateTestimonial: validate, GRADE_LEVELS } = require('./testimonialValidation');
 const { matchesCategory, testimonialMatchesCategory } = require('./testimonialCategories');
+
+const TAGS = new Set(['sat', 'high-school', 'high-school/algebra-2', 'high-school/geometry', 'middle-school', 'middle-school/math-6']);
+const validateTestimonial = (body, tags = TAGS) => validate(body, tags);
 
 const valid = () => ({
     reviewerName: '  Maya R. ',
     reviewerRole: 'Student',
-    gradeLevel: 'Class of 2027',
+    gradeLevel: '11th Grade',
     reviewDate: '2026-10-05',
     categories: ['sat', 'high-school/algebra-2'],
     quote: ' Great tutor. '
@@ -55,6 +58,7 @@ test('categories: unknown, duplicate, empty, non-array', () => {
     assert.ok(validateTestimonial({ ...valid(), categories: 'sat' }).errors.categories);
     assert.ok(validateTestimonial({ ...valid(), categories: [1] }).errors.categories);
     assert.deepEqual(validateTestimonial({ ...valid(), categories: ['high-school'] }).errors, {});
+    assert.ok(validateTestimonial({ ...valid(), categories: ['high-school/ap-csp'] }).errors.categories);
 });
 
 test('impossible and malformed dates', () => {
@@ -122,38 +126,25 @@ test('high school and middle school groups do not match each other', () => {
     assert.ok(testimonialMatchesCategory(['middle-school/algebra-1'], 'middle-school'));
 });
 
-test('removed category slugs are rejected', () => {
-    for (const slug of ['math', 'math/geometry', 'high-school-cs', 'skill-building/web-development']) {
-        assert.ok(validateTestimonial({ ...valid(), categories: [slug] }).errors.categories, slug);
-    }
+test('categories come from the set that is passed in', () => {
+    const tags = new Set(['sat', 'new-program', 'new-program/thing']);
+    assert.deepEqual(validate({ ...valid(), categories: ['new-program/thing'] }, tags).errors, {});
+    assert.ok(validate({ ...valid(), categories: ['high-school'] }, tags).errors.categories);
+    assert.throws(() => validate(valid()), TypeError);
+    assert.throws(() => validate(valid(), ['sat']), TypeError);
 });
 
-
-test('middle school slugs: grade slugs valid, removed slugs rejected', () => {
-    for (const slug of ['middle-school', 'middle-school/math-6', 'middle-school/math-7', 'middle-school/math-8', 'middle-school/algebra-1']) {
-        assert.deepEqual(validateTestimonial({ ...valid(), categories: [slug] }).errors, {}, slug);
-    }
-    for (const slug of ['middle-school/math', 'middle-school/science', 'middle-school/math-science']) {
-        assert.ok(validateTestimonial({ ...valid(), categories: [slug] }).errors.categories, slug);
-    }
-    assert.ok(testimonialMatchesCategory(['middle-school/math-8'], 'middle-school'));
-    assert.ok(!testimonialMatchesCategory(['middle-school/math-8'], 'middle-school/algebra-1'));
+test('grade level: list, legacy format, trimming', () => {
+    assert.deepEqual(GRADE_LEVELS, ['6th Grade', '7th Grade', '8th Grade', '9th Grade', '10th Grade', '11th Grade', '12th Grade', 'Graduated']);
+    for (const g of GRADE_LEVELS) assert.deepEqual(validateTestimonial({ ...valid(), gradeLevel: g }).errors, {}, g);
+    assert.equal(validateTestimonial({ ...valid(), gradeLevel: '  8th Grade ' }).value.gradeLevel, '8th Grade');
+    assert.equal(validateTestimonial({ ...valid(), gradeLevel: 'Class of 2027' }).value.gradeLevel, 'Class of 2027');
 });
 
-test('high school slugs: current ones valid, removed ones rejected', () => {
-    for (const slug of ['high-school/ap-calculus', 'high-school/ap-statistics', 'high-school/geometry']) {
-        assert.deepEqual(validateTestimonial({ ...valid(), categories: [slug] }).errors, {}, slug);
+test('grade level: anything else is rejected', () => {
+    for (const g of ['5th Grade', '13th Grade', 'graduated', 'Class of 27', 'Class of 20277', 'Class of 2027x', '8th grade', 'Freshman', 5, null, ['8th Grade']]) {
+        assert.ok(validateTestimonial({ ...valid(), gradeLevel: g }).errors.gradeLevel, String(g));
     }
-    for (const slug of ['high-school/ap-calculus-ab', 'high-school/ap-calculus-bc', 'high-school/algebra-1']) {
-        assert.ok(validateTestimonial({ ...valid(), categories: [slug] }).errors.categories, slug);
-    }
-    assert.ok(testimonialMatchesCategory(['high-school/ap-statistics'], 'high-school'));
-    assert.ok(!testimonialMatchesCategory(['high-school/ap-statistics'], 'high-school/ap-calculus'));
-});
-
-test('computer science group and its children are removed', () => {
-    for (const slug of ['computer-science', 'computer-science/cloud-computing', 'computer-science/python']) {
-        assert.ok(validateTestimonial({ ...valid(), categories: [slug] }).errors.categories, slug);
-    }
-    assert.deepEqual(validateTestimonial({ ...valid(), categories: ['high-school/ap-csp', 'high-school/ap-csa', 'high-school/cloud-computing'] }).errors, {});
+    assert.equal(validateTestimonial({ ...valid(), gradeLevel: 'Freshman' }).errors.gradeLevel, 'Choose a grade level from the list');
+    assert.equal(validateTestimonial({ ...valid(), gradeLevel: '  ' }).errors.gradeLevel, 'Grade level is required');
 });

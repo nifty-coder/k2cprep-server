@@ -1,6 +1,10 @@
-const { VALID_SLUGS } = require('./testimonialCategories');
-
 const ROLES = ['Student', 'Parent/Guardian'];
+const GRADE_LEVELS = [
+    '6th Grade', '7th Grade', '8th Grade', '9th Grade', '10th Grade', '11th Grade', '12th Grade', 'Graduated'
+];
+const GRADE_LEVEL_SET = new Set(GRADE_LEVELS);
+// Older testimonials use "Class of YYYY"; they stay valid so they can still be edited.
+const LEGACY_GRADE = /^Class of \d{4}$/;
 const MAX_PICTURE = 80000;
 const DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
@@ -47,7 +51,9 @@ const trimmedString = (body, field, max, errors, value) => {
 };
 
 // Pure: returns { value, errors }. value is only meaningful when errors is empty.
-const validateTestimonial = (body) => {
+// validTags is a Set of allowed category tags (`sat` plus the programs in the database).
+const validateTestimonial = (body, validTags) => {
+    if (!(validTags instanceof Set)) throw new TypeError('validateTestimonial needs a Set of valid category tags');
     const errors = {};
     const value = {};
     if (!isPlainObject(body)) {
@@ -74,7 +80,12 @@ const validateTestimonial = (body) => {
         value.reviewerRole = body.reviewerRole;
     }
 
-    trimmedString(body, 'gradeLevel', 40, errors, value);
+    {
+        const g = typeof body.gradeLevel === 'string' ? body.gradeLevel.trim() : '';
+        if (g === '') errors.gradeLevel = `${LABELS.gradeLevel} is required`;
+        else if (GRADE_LEVEL_SET.has(g) || LEGACY_GRADE.test(g)) value.gradeLevel = g;
+        else errors.gradeLevel = 'Choose a grade level from the list';
+    }
 
     if (body.isVerified === undefined || body.isVerified === null) {
         value.isVerified = true;
@@ -93,7 +104,7 @@ const validateTestimonial = (body) => {
     const cats = body.categories;
     if (!Array.isArray(cats) || cats.length === 0) {
         errors.categories = 'Choose at least one program';
-    } else if (!cats.every((c) => typeof c === 'string' && VALID_SLUGS.has(c))) {
+    } else if (!cats.every((c) => typeof c === 'string' && validTags.has(c))) {
         errors.categories = 'One of the selected programs is not recognized';
     } else if (new Set(cats).size !== cats.length) {
         errors.categories = 'Each program can only be selected once';
@@ -114,4 +125,4 @@ const validateTestimonial = (body) => {
     return { value: Object.keys(errors).length ? null : value, errors };
 };
 
-module.exports = { validateTestimonial, ROLES };
+module.exports = { validateTestimonial, ROLES, GRADE_LEVELS };
