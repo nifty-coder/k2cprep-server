@@ -101,24 +101,24 @@ test('non-object bodies', () => {
 });
 
 test('parent/child category matching', () => {
-    assert.ok(matchesCategory('high-school/algebra-1', 'high-school'));
+    assert.ok(matchesCategory('high-school/geometry', 'high-school'));
     assert.ok(matchesCategory('high-school', 'high-school'));
-    assert.ok(matchesCategory('high-school/algebra-1', 'high-school/algebra-1'));
-    assert.ok(!matchesCategory('high-school/algebra-1', 'high-school/algebra-2'));
-    assert.ok(!matchesCategory('high-school', 'high-school/algebra-1'));
+    assert.ok(matchesCategory('high-school/geometry', 'high-school/geometry'));
+    assert.ok(!matchesCategory('high-school/geometry', 'high-school/algebra-2'));
+    assert.ok(!matchesCategory('high-school', 'high-school/geometry'));
     assert.ok(!matchesCategory('high-school-extra', 'high-school'));
     assert.ok(testimonialMatchesCategory(['sat', 'high-school/physics'], 'high-school'));
     assert.ok(!testimonialMatchesCategory(['sat'], 'high-school'));
     assert.ok(!testimonialMatchesCategory(undefined, 'high-school'));
 });
 
-test('Algebra 1 in high school and middle school do not match each other', () => {
-    assert.ok(!matchesCategory('high-school/algebra-1', 'middle-school'));
+test('high school and middle school groups do not match each other', () => {
+    assert.ok(!matchesCategory('high-school/geometry', 'middle-school'));
     assert.ok(!matchesCategory('middle-school/algebra-1', 'high-school'));
-    assert.ok(!matchesCategory('high-school/algebra-1', 'middle-school/algebra-1'));
-    assert.ok(!matchesCategory('middle-school/algebra-1', 'high-school/algebra-1'));
+    assert.ok(!matchesCategory('high-school/geometry', 'middle-school/algebra-1'));
+    assert.ok(!matchesCategory('middle-school/algebra-1', 'high-school/geometry'));
     assert.ok(!testimonialMatchesCategory(['middle-school/algebra-1'], 'high-school'));
-    assert.ok(!testimonialMatchesCategory(['high-school/algebra-1'], 'middle-school'));
+    assert.ok(!testimonialMatchesCategory(['high-school/geometry'], 'middle-school'));
     assert.ok(testimonialMatchesCategory(['middle-school/algebra-1'], 'middle-school'));
 });
 
@@ -129,21 +129,24 @@ test('removed category slugs are rejected', () => {
 });
 
 
-test('middle school slugs: new ones valid, math-science rejected', () => {
-    for (const slug of ['middle-school', 'middle-school/math', 'middle-school/science', 'middle-school/algebra-1']) {
+test('middle school slugs: grade slugs valid, removed slugs rejected', () => {
+    for (const slug of ['middle-school', 'middle-school/math-6', 'middle-school/math-7', 'middle-school/math-8', 'middle-school/algebra-1']) {
         assert.deepEqual(validateTestimonial({ ...valid(), categories: [slug] }).errors, {}, slug);
     }
-    assert.ok(validateTestimonial({ ...valid(), categories: ['middle-school/math-science'] }).errors.categories);
-    assert.ok(testimonialMatchesCategory(['middle-school/math'], 'middle-school'));
-    assert.ok(!testimonialMatchesCategory(['middle-school/math'], 'middle-school/science'));
+    for (const slug of ['middle-school/math', 'middle-school/science', 'middle-school/math-science']) {
+        assert.ok(validateTestimonial({ ...valid(), categories: [slug] }).errors.categories, slug);
+    }
+    assert.ok(testimonialMatchesCategory(['middle-school/math-8'], 'middle-school'));
+    assert.ok(!testimonialMatchesCategory(['middle-school/math-8'], 'middle-school/algebra-1'));
 });
 
-test('AP Calculus AB and BC are separate slugs', () => {
-    for (const slug of ['high-school/ap-calculus-ab', 'high-school/ap-calculus-bc']) {
+test('high school slugs: current ones valid, removed ones rejected', () => {
+    for (const slug of ['high-school/ap-calculus', 'high-school/ap-statistics', 'high-school/geometry']) {
         assert.deepEqual(validateTestimonial({ ...valid(), categories: [slug] }).errors, {}, slug);
     }
-    assert.ok(validateTestimonial({ ...valid(), categories: ['high-school/ap-calculus'] }).errors.categories);
-    assert.ok(!matchesCategory('high-school/ap-calculus-ab', 'high-school/ap-calculus-bc'));
-    assert.ok(!matchesCategory('high-school/ap-calculus-bc', 'high-school/ap-calculus-ab'));
-    assert.ok(testimonialMatchesCategory(['high-school/ap-calculus-bc'], 'high-school'));
+    for (const slug of ['high-school/ap-calculus-ab', 'high-school/ap-calculus-bc', 'high-school/algebra-1']) {
+        assert.ok(validateTestimonial({ ...valid(), categories: [slug] }).errors.categories, slug);
+    }
+    assert.ok(testimonialMatchesCategory(['high-school/ap-statistics'], 'high-school'));
+    assert.ok(!testimonialMatchesCategory(['high-school/ap-statistics'], 'high-school/ap-calculus'));
 });
