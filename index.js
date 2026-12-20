@@ -6,6 +6,7 @@ const axios = require('axios');
 const { getFirebase, isConfigured } = require('./firebase');
 const { VALID_SLUGS, testimonialMatchesCategory } = require('./testimonialCategories');
 const { validateTestimonial, ROLES } = require('./testimonialValidation');
+const { buildNotification, buildConfirmationText, hasRequiredContactFields } = require('./contactEmail');
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -74,11 +75,11 @@ app.get('/', (req, res) => {
 });
 
 app.post('/api/contact', async (req, res) => {
-    const { name, email, phone, program, message } = req.body;
-
-    if (!name || !email || !message) {
+    if (!hasRequiredContactFields(req.body)) {
         return res.status(400).json({ status: "error", message: "Missing required fields" });
     }
+
+    const { name, email, phone, program, message, subcategory } = req.body;
 
     const transporter = await createTransporter();
 
@@ -87,28 +88,13 @@ app.post('/api/contact', async (req, res) => {
     }
 
     // Email to K2C (notification)
+    const notification = buildNotification({ name, email, phone, program, message, subcategory });
     const notificationMailOptions = {
         from: process.env.EMAIL_USER,
         to: process.env.RECEIVER_EMAIL || 'info@k2cprep.com',
-        subject: `New Contact Form Submission from ${name} - ${program}`,
-        text: `
-      Name: ${name}
-      Email: ${email}
-      Phone: ${phone}
-      Program Interest: ${program}
-      
-      Message:
-      ${message}
-    `,
-        html: `
-      <h2>New Contact Form Submission</h2>
-      <p><strong>Name:</strong> ${name}</p>
-      <p><strong>Email:</strong> ${email}</p>
-      <p><strong>Phone:</strong> ${phone}</p>
-      <p><strong>Program Interest:</strong> ${program}</p>
-      <p><strong>Message:</strong></p>
-      <p>${message}</p>
-    `,
+        subject: notification.subject,
+        text: notification.text,
+        html: notification.html,
         replyTo: email
     };
 
@@ -117,15 +103,7 @@ app.post('/api/contact', async (req, res) => {
         from: process.env.EMAIL_USER,
         to: email,
         subject: 'Thank you for contacting K2C Prep!',
-        text: `Hi ${name},
-        
-    Thank you for reaching out to K2C Prep! We have received your inquiry about ${program}.
-        
-    We will review your message and get back to you as soon as possible.
-        
-    Best regards,
-    K2C Prep Team
-    `,
+        text: buildConfirmationText({ name, program, subcategory }),
         replyTo: process.env.RECEIVER_EMAIL || 'info@k2cprep.com'
     };
 

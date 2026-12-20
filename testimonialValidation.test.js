@@ -150,3 +150,10 @@ test('high school slugs: current ones valid, removed ones rejected', () => {
     assert.ok(testimonialMatchesCategory(['high-school/ap-statistics'], 'high-school'));
     assert.ok(!testimonialMatchesCategory(['high-school/ap-statistics'], 'high-school/ap-calculus'));
 });
+
+test('computer science group and its children are removed', () => {
+    for (const slug of ['computer-science', 'computer-science/cloud-computing', 'computer-science/python']) {
+        assert.ok(validateTestimonial({ ...valid(), categories: [slug] }).errors.categories, slug);
+    }
+    assert.deepEqual(validateTestimonial({ ...valid(), categories: ['high-school/ap-csp', 'high-school/ap-csa', 'high-school/cloud-computing'] }).errors, {});
+});
