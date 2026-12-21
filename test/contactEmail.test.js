@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeSubcategory, escapeHtml, buildNotification, buildConfirmationText, hasRequiredContactFields } = require('./contactEmail');
+const { normalizeSubcategory, escapeHtml, buildNotification, buildConfirmationText, hasRequiredContactFields } = require('../src/services/contactEmail');
 
 const base = { name: 'Ana', email: 'ana@example.com', phone: '5551234567', program: 'SAT Prep', message: 'Hello there' };
 

@@ -14,8 +14,10 @@ const ALLOWED = { tabs: TABS, layouts: LAYOUTS, themes: THEMES, icons: ICONS, im
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_ID = 60;
+// The SAT Prep record lives at /programs/sat-prep. It is not a program: readers skip it, writers keep it.
+const SAT_PREP_KEY = 'sat-prep';
 const RESERVED_IDS = new Set([
-    'sat', 'order', 'sat-prep', 'school-subjects', 'math-tutoring', 'computer-science', 'college-admissions'
+    'sat', 'order', SAT_PREP_KEY, 'school-subjects', 'math-tutoring', 'computer-science', 'college-admissions'
 ]);
 const RESERVED_TITLES = new Set(['sat prep', 'sat', 'other / unsure']);
 
@@ -328,12 +330,12 @@ const asNode = (v) => {
 
 const compareProgramOrder = (a, b) => (a.order - b.order) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-// Normalizes the whole /programs node into a sorted list. Junk entries are skipped.
+// Normalizes the whole /programs node into a sorted list. Junk entries and the SAT Prep record are skipped.
 const normalizeProgramMap = (input) => {
     const raw = asNode(input);
     if (!raw) return [];
     return Object.keys(raw)
-        .filter((id) => isValidSlug(id) && isPlainObject(raw[id]))
+        .filter((id) => id !== SAT_PREP_KEY && isValidSlug(id) && isPlainObject(raw[id]))
         .map((id) => normalizeProgram(id, raw[id]))
         .sort(compareProgramOrder);
 };
@@ -358,8 +360,10 @@ const buildValidTags = (programs) => {
 
 module.exports = {
     ALLOWED, TABS, LAYOUTS, THEMES, ICONS, IMAGE_KEYS, IMAGE_POSITIONS,
-    LIMITS, MAX_ID, RESERVED_IDS, SLUG_RE,
+    LIMITS, MAX_ID, RESERVED_IDS, SAT_PREP_KEY, SLUG_RE,
     slugify, uniqueSlug, isValidSlug, programIdError, generateProgramId, titleKey,
     validateProgram, normalizeProgram, normalizeProgramMap, compareProgramOrder, asNode,
-    listProgramTags, programItemIds, buildValidTags, toList, isPlainObject
+    listProgramTags, programItemIds, buildValidTags, toList, isPlainObject,
+    // Field validators shared with satPrepValidation.js.
+    fields: { reqString, optString, optIcon }
 };

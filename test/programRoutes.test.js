@@ -1,12 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { FakeDb } = require('./fakeDb');
-const { createProgramRouter, defaultJsonExceptPrograms, readValidTags } = require('./programRoutes');
-const { createTestimonialRouter } = require('./testimonialRoutes');
-const { DbTimeoutError, withTimeout: realWithTimeout } = require('./dbHelpers');
-const { buildSeedRecords } = require('./programsSeed');
-const { LIMITS } = require('./programValidation');
+const { FakeDb } = require('./helpers/fakeDb');
+const { buildSeedRecord: buildSatRecord } = require('../src/data/satPrepSeed');
+const { createProgramRouter } = require('../src/routes/programs');
+const { defaultJsonExceptPrograms } = require('../src/middleware/bodyParsers');
+const { readValidTags } = require('../src/services/programStore');
+const { createTestimonialRouter } = require('../src/routes/testimonials');
+const { DbTimeoutError, withTimeout: realWithTimeout } = require('../src/lib/dbHelpers');
+const { buildSeedRecords } = require('../src/data/programsSeed');
+const { LIMITS } = require('../src/validation/programValidation');
 
 const withTimeout = (p) => realWithTimeout(p, 150);
 
@@ -561,3 +564,57 @@ withApp('generated ids start with a letter', () => seeded(), async ({ call }) =>
     assert.equal(r.json.data.groups[0].items[0].id, 'item-101-intro');
     for (const id of ['1', '2026', '9-lives']) assert.equal((await call('POST', '/programs', { body: { ...body({ title: `T${id}` }), id } })).status, 400, id);
 });
+
+// ---- /programs/sat-prep is not a program ----
+
+const satRecord = () => buildSatRecord('2026-01-01T00:00:00.000Z').record;
+const satJson = (db) => JSON.stringify(db.get('programs/sat-prep'));
+
+for (const staleFirstRun of [false, true]) {
+    test(`program reads skip sat-prep and writes keep it byte-identical (staleFirstRun: ${staleFirstRun})`, async () => {
+        const db = new FakeDb({ programs: { ...buildSeedRecords('2026-01-01T00:00:00.000Z').records, 'sat-prep': satRecord() } }, { staleFirstRun });
+        const before = satJson(db);
+        const app = await startApp(db);
+        const { call } = app;
+        try {
+            const ids = async (path) => (await call('GET', path)).json.data.map((p) => p.id);
+            const seedIds = ['high-school', 'middle-school', 'college-application'];
+            assert.deepEqual(await ids('/programs'), seedIds);
+            assert.deepEqual(await ids('/admin/programs'), seedIds);
+            assert.equal((await readValidTags(db, withTimeout)).has('sat-prep'), false);
+
+            const created = await call('POST', '/programs', { body: body() });
+            assert.equal(created.status, 201);
+            assert.equal(created.json.data.order, 3);
+            assert.equal(satJson(db), before);
+
+            const { id, updatedAt } = created.json.data;
+            assert.equal((await call('PUT', `/programs/${id}`, { body: body({ title: 'Lab 2', updatedAt }) })).status, 200);
+            assert.equal(satJson(db), before);
+
+            assert.equal((await call('PUT', '/programs/order', { body: { ids: [...seedIds, id, 'sat-prep'] } })).status, 409);
+            const reordered = await call('PUT', '/programs/order', { body: { ids: [id, ...seedIds] } });
+            assert.equal(reordered.status, 200);
+            assert.deepEqual(reordered.json.data.map((p) => p.id), [id, ...seedIds]);
+            assert.equal(satJson(db), before);
+
+            // It can be neither created, edited nor deleted as a program.
+            assert.equal((await call('POST', '/programs', { body: body({ id: 'sat-prep', title: 'Nope' }) })).status, 400);
+            assert.equal((await call('PUT', '/programs/sat-prep', { body: body({ updatedAt: satRecord().updatedAt }) })).status, 404);
+            assert.equal((await call('DELETE', '/programs/sat-prep')).status, 404);
+            assert.equal(satJson(db), before);
+
+            for (const programId of [id, ...seedIds]) {
+                assert.equal((await call('DELETE', `/programs/${programId}`)).status, 200);
+                assert.equal(satJson(db), before);
+            }
+            assert.deepEqual(Object.keys(db.get('programs')), ['sat-prep']);
+            assert.deepEqual(await ids('/admin/programs'), []);
+            assert.equal((await call('PUT', '/programs/order', { body: { ids: [] } })).status, 200);
+            assert.equal((await call('POST', '/programs', { body: body() })).status, 201);
+            assert.equal(satJson(db), before);
+        } finally {
+            await app.close();
+        }
+    });
+}

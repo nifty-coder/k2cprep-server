@@ -2,12 +2,14 @@
   "name": "server",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "src/server.js",
   "scripts": {
-    "start": "node index.js",
-    "dev": "nodemon index.js",
-    "test": "node --test",
-    "seed:programs": "node scripts/seedPrograms.js"
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "seed:programs": "node scripts/seedPrograms.js",
+    "seed:sat": "node scripts/seedSatPrep.js",
+    "migrate:sat": "node scripts/migrateSatPrep.js"
   },
   "keywords": [],
   "author": "",

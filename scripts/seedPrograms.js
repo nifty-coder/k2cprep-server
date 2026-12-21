@@ -1,12 +1,12 @@
-// Seeds /programs from programsSeed.js, only when /programs is empty.
+// Seeds /programs from src/data/programsSeed.js, only when it holds no programs (the sat-prep record does not count).
 //   npm run seed:programs              writes (when empty)
 //   npm run seed:programs -- --dry-run validates and prints, never touches the database
 // Prints ids and counts only, never config values. Exits non-zero on failure.
 const path = require('path');
-const { buildSeedRecords } = require('../programsSeed');
-const { withTimeout } = require('../dbHelpers');
-
-const PROGRAMS_PATH = 'programs';
+const { buildSeedRecords } = require('../src/data/programsSeed');
+const { withTimeout } = require('../src/lib/dbHelpers');
+const { SAT_PREP_KEY } = require('../src/validation/programValidation');
+const { PROGRAMS_PATH } = require('../src/lib/dbPaths');
 
 const summarize = (records) =>
     Object.keys(records).map((id) => {
@@ -32,9 +32,10 @@ const seedPrograms = async ({ dryRun, db, now = () => new Date(), log = () => { 
     let wasEmpty = false;
     const result = await withTimeout(db.ref(PROGRAMS_PATH).transaction((current) => {
         // A stale null first run is safe: the server rejects the write and retries with the real value.
-        const empty = current === null || (typeof current === 'object' && Object.keys(current).length === 0);
+        const empty = current === null || (typeof current === 'object' && Object.keys(current).every((k) => k === SAT_PREP_KEY));
         wasEmpty = empty;
-        return empty ? records : undefined;
+        if (!empty) return undefined;
+        return current && current[SAT_PREP_KEY] !== undefined ? { ...records, [SAT_PREP_KEY]: current[SAT_PREP_KEY] } : records;
     }), 15000);
     if (!result.committed || !wasEmpty) {
         log('/programs is not empty: nothing was changed.');
@@ -52,7 +53,7 @@ const main = async () => {
         if (!dryRun) {
             // Only real runs load the environment; a dry run needs nothing from it.
             require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
-            const { getFirebase, isConfigured } = require('../firebase');
+            const { getFirebase, isConfigured } = require('../src/config/firebase');
             if (!isConfigured()) {
                 console.error('Firebase is not configured (see the server environment).');
                 return 1;

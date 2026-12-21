@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateTestimonial: validate, GRADE_LEVELS } = require('./testimonialValidation');
-const { matchesCategory, testimonialMatchesCategory } = require('./testimonialCategories');
+const { validateTestimonial: validate, GRADE_LEVELS } = require('../src/validation/testimonialValidation');
+const { matchesCategory, testimonialMatchesCategory } = require('../src/validation/testimonialCategories');
 
 const TAGS = new Set(['sat', 'high-school', 'high-school/algebra-2', 'high-school/geometry', 'middle-school', 'middle-school/math-6']);
 const validateTestimonial = (body, tags = TAGS) => validate(body, tags);

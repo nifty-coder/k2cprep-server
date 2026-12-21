@@ -1,5 +1,5 @@
 // Initial programs, copied from client/src/pages/Programs.jsx. SAT Prep stays in client code.
-const { validateProgram } = require('./programValidation');
+const { validateProgram } = require('../validation/programValidation');
 
 const item = (id, title, description, icon = null, shortLabel = '') => ({ id, title, description, icon, shortLabel });
 

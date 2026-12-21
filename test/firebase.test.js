@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { generateKeyPairSync } = require('node:crypto');
-const { getFirebase, isConfigured, resetFirebase } = require('./firebase');
+const { getFirebase, isConfigured, resetFirebase } = require('../src/config/firebase');
 
 const KEYS = ['FIREBASE_SERVICE_ACCOUNT', 'FIREBASE_DATABASE_URL', 'FIREBASE_DATABASE_EMULATOR_HOST', 'GCLOUD_PROJECT'];
 const DB_URL = 'https://demo-k2c-test-default-rtdb.firebaseio.com';

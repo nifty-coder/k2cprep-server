@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const V = require('./programValidation');
+const V = require('../src/validation/programValidation');
 const { validateProgram, LIMITS } = V;
 
 const valid = () => ({

@@ -1,9 +1,8 @@
 const express = require('express');
-const { testimonialMatchesCategory, isWellFormedTag } = require('./testimonialCategories');
-const { validateTestimonial, ROLES } = require('./testimonialValidation');
-const { makeDbErrorResponse } = require('./dbHelpers');
-
-const TESTIMONIALS_PATH = 'testimonials';
+const { testimonialMatchesCategory, isWellFormedTag } = require('../validation/testimonialCategories');
+const { validateTestimonial, ROLES } = require('../validation/testimonialValidation');
+const { makeDbErrorResponse } = require('../lib/dbHelpers');
+const { TESTIMONIALS_PATH } = require('../lib/dbPaths');
 
 const toArray = (v) => {
     if (Array.isArray(v)) return v.filter((x) => typeof x === 'string');

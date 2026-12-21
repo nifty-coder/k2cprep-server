@@ -1,42 +1,19 @@
 const express = require('express');
-const { makeDbErrorResponse } = require('./dbHelpers');
+const { makeWithDb } = require('../lib/withDb');
+const { nextStamp } = require('../lib/timestamps');
+const { PROGRAMS_PATH } = require('../lib/dbPaths');
+const { bodyErrorHandler } = require('../middleware/errorHandler');
+const { readPrograms, readTestimonialTags } = require('../services/programStore');
 const {
     validateProgram, normalizeProgram, normalizeProgramMap, compareProgramOrder,
-    isValidSlug, asNode, programIdError, generateProgramId, titleKey, buildValidTags, isPlainObject, toList
-} = require('./programValidation');
+    isValidSlug, asNode, programIdError, generateProgramId, titleKey, isPlainObject, SAT_PREP_KEY
+} = require('../validation/programValidation');
 
-const PROGRAMS_PATH = 'programs';
-const TESTIMONIALS_PATH = 'testimonials';
 // A maximum-size valid program is about 0.7 MB in the worst case (every character JSON-escaped), 1 MB covers it.
 const PROGRAM_BODY_LIMIT = '1mb';
 
-// True for requests whose body is parsed by the programs router, not by the default (100 kb) parser.
-const isProgramPath = (req) => /^\/api\/programs(\/|$)/.test(req.path);
-
-// Default JSON parser for every route except the programs routes. Use in place of app.use(express.json()).
-const defaultJsonExceptPrograms = () => {
-    const parse = express.json();
-    return (req, res, next) => (isProgramPath(req) ? next() : parse(req, res, next));
-};
-
-const testimonialTags = (raw) => toList(raw).filter((x) => typeof x === 'string');
-
-// Reads all programs (hidden ones included), normalized and sorted. Throws on database errors.
-const readPrograms = async (db, withTimeout) => {
-    const snap = await withTimeout(db.ref(PROGRAMS_PATH).once('value'));
-    return normalizeProgramMap(snap.val());
-};
-
-// Set of valid testimonial tags from the database: `sat` plus every program and item.
-const readValidTags = async (db, withTimeout) => buildValidTags(await readPrograms(db, withTimeout));
-
-// Reads testimonials and returns an array of tag arrays (one per testimonial).
-const readTestimonialTags = async (db, withTimeout) => {
-    const snap = await withTimeout(db.ref(TESTIMONIALS_PATH).once('value'));
-    const raw = snap.val();
-    if (!isPlainObject(raw)) return [];
-    return Object.keys(raw).map((k) => (isPlainObject(raw[k]) ? testimonialTags(raw[k].categories) : []));
-};
+// Ids that can name a program in a URL. The SAT Prep record is never one.
+const isProgramId = (id) => isValidSlug(id) && id !== SAT_PREP_KEY;
 
 const countTags = (tagLists) => {
     const counts = new Map();
@@ -59,18 +36,8 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const createProgramRouter = ({ getDb, requireAdmin, withTimeout, DbTimeoutError, now = () => new Date() }) => {
     const router = express.Router();
-    const dbErrorResponse = makeDbErrorResponse('Programs', DbTimeoutError);
     const parseJson = express.json({ limit: PROGRAM_BODY_LIMIT });
-
-    const withDb = (handler, action) => async (req, res) => {
-        const db = getDb();
-        if (!db) return res.status(503).json({ status: "error", message: "Programs service is not configured" });
-        try {
-            await handler(req, res, db);
-        } catch (error) {
-            dbErrorResponse(res, error, action);
-        }
-    };
+    const withDb = makeWithDb({ label: 'Programs', getDb, DbTimeoutError });
 
     const tx = (db, path, fn) => withTimeout(db.ref(path).transaction(fn));
     const notFound = (res) => res.status(404).json({ status: "error", message: "Program not found" });
@@ -79,14 +46,6 @@ const createProgramRouter = ({ getDb, requireAdmin, withTimeout, DbTimeoutError,
     const invalid = (res, errors) => res.status(400).json({ status: "error", message: "Validation failed", errors });
 
     const withUsage = (program, counts) => ({ ...program, usage: usageFor(program.id, counts) });
-
-    // Timestamp that is always later than the previous updatedAt, so a stale editor can never match it.
-    const nextStamp = (prev) => {
-        let t = now().getTime();
-        const p = Date.parse(prev);
-        if (Number.isFinite(p) && t <= p) t = p + 1;
-        return new Date(t).toISOString();
-    };
 
     router.get('/programs', withDb(async (req, res, db) => {
         const programs = (await readPrograms(db, withTimeout)).filter((p) => p.isVisible);
@@ -173,7 +132,7 @@ const createProgramRouter = ({ getDb, requireAdmin, withTimeout, DbTimeoutError,
 
     router.put('/programs/:id', requireAdmin, parseJson, withDb(async (req, res, db) => {
         const { id } = req.params;
-        if (!isValidSlug(id)) return notFound(res);
+        if (!isProgramId(id)) return notFound(res);
         const body = req.body;
         const { value, errors } = validateProgram(body);
         if (isPlainObject(body)) {
@@ -214,7 +173,7 @@ const createProgramRouter = ({ getDb, requireAdmin, withTimeout, DbTimeoutError,
                     }
                 }
             }
-            const stamp = nextStamp(existing.updatedAt);
+            const stamp = nextStamp(existing.updatedAt, now);
             outcome = { ok: true };
             return {
                 ...cur,
@@ -234,7 +193,7 @@ const createProgramRouter = ({ getDb, requireAdmin, withTimeout, DbTimeoutError,
 
     router.delete('/programs/:id', requireAdmin, withDb(async (req, res, db) => {
         const { id } = req.params;
-        if (!isValidSlug(id)) return notFound(res);
+        if (!isProgramId(id)) return notFound(res);
         const tagLists = await readTestimonialTags(db, withTimeout);
         const used = testimonialsUsingProgram(id, tagLists);
         let outcome = null;
@@ -259,19 +218,9 @@ const createProgramRouter = ({ getDb, requireAdmin, withTimeout, DbTimeoutError,
         res.status(200).json({ status: "success", message: "Program deleted" });
     }, 'delete'));
 
-    // Body parser failures (too large, malformed) as JSON in the usual envelope.
-    router.use((err, req, res, next) => {
-        if (err && err.type === 'entity.too.large') return res.status(413).json({ status: "error", message: "The submitted data is too large" });
-        if (err && (err.type === 'entity.parse.failed' || err.type === 'encoding.unsupported' || err.type === 'charset.unsupported')) {
-            return res.status(400).json({ status: "error", message: "The submitted data is not valid JSON" });
-        }
-        return next(err);
-    });
+    router.use(bodyErrorHandler);
 
     return router;
 };
 
-module.exports = {
-    createProgramRouter, defaultJsonExceptPrograms, isProgramPath, readPrograms, readValidTags,
-    PROGRAM_BODY_LIMIT, PROGRAMS_PATH, TESTIMONIALS_PATH
-};
+module.exports = { createProgramRouter, PROGRAM_BODY_LIMIT };

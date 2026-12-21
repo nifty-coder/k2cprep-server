@@ -1,9 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { SEED_PROGRAMS, buildSeedRecords } = require('./programsSeed');
-const { normalizeProgram, listProgramTags, titleKey, generateProgramId } = require('./programValidation');
-const { seedPrograms } = require('./scripts/seedPrograms');
-const { FakeDb } = require('./fakeDb');
+const { SEED_PROGRAMS, buildSeedRecords } = require('../src/data/programsSeed');
+const { normalizeProgram, listProgramTags, titleKey, generateProgramId } = require('../src/validation/programValidation');
+const { seedPrograms } = require('../scripts/seedPrograms');
+const { FakeDb } = require('./helpers/fakeDb');
 
 test('seed passes validation with no errors', () => {
     const { records, errors } = buildSeedRecords('2026-01-01T00:00:00.000Z');
@@ -66,4 +66,16 @@ test('dry run does not touch the database', async () => {
     assert.equal(await seedPrograms({ dryRun: true, db }), 0);
     assert.equal(db.writes, 0);
     assert.equal(db.get('programs'), null);
+});
+
+test('/programs holding only sat-prep counts as empty, and the record is preserved', async () => {
+    for (const staleFirstRun of [false, true]) {
+        const db = new FakeDb({ programs: { 'sat-prep': { title: 'SAT', plans: [{ id: 'a' }] } } }, { staleFirstRun });
+        const before = JSON.stringify(db.get('programs/sat-prep'));
+        const lines = [];
+        assert.equal(await seedPrograms({ dryRun: false, db, log: (l) => lines.push(l) }), 0);
+        assert.deepEqual(Object.keys(db.get('programs')).sort(), ['college-application', 'high-school', 'middle-school', 'sat-prep']);
+        assert.equal(JSON.stringify(db.get('programs/sat-prep')), before);
+        assert.ok(lines.some((l) => l.startsWith('Wrote 3')));
+    }
 });
