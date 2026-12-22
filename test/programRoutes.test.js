@@ -52,7 +52,7 @@ const body = (over = {}) => ({
 });
 
 const testimonial = (over = {}) => ({
-    reviewerName: 'Maya', reviewerRole: 'Student', gradeLevel: '11th Grade', reviewDate: '2026-10-05',
+    reviewerName: 'Maya', reviewerRole: 'Student', reviewDate: '2026-10-05',
     categories: ['sat'], quote: 'Great.', ...over
 });
 
@@ -448,8 +448,8 @@ withApp('GET /testimonials: public, unchanged shape, newest first', listDb, asyn
     assert.equal(r.status, 200);
     assert.deepEqual(r.json.data.map((t) => t.id), ['c', 'b', 'a']);
     assert.deepEqual(Object.keys(r.json.data[0]).sort(),
-        ['categories', 'createdAt', 'gradeLevel', 'id', 'isVerified', 'pictureUrl', 'quote', 'rating', 'reviewDate', 'reviewerName', 'reviewerRole', 'updatedAt']);
-    assert.equal(r.json.data[1].gradeLevel, 'Class of 2027');
+        ['categories', 'createdAt', 'id', 'isVerified', 'pictureUrl', 'quote', 'rating', 'reviewDate', 'reviewerName', 'reviewerRole', 'updatedAt']);
+    assert.ok(r.json.data.every((t) => !('gradeLevel' in t)));
 });
 
 withApp('GET /testimonials?category= accepts any well-formed tag; unknown tags are empty; malformed is 400', listDb, async ({ call }) => {
@@ -466,17 +466,25 @@ withApp('GET /testimonials?category= accepts any well-formed tag; unknown tags a
     }
 });
 
-withApp('GET /testimonials?grade= is an exact match; unknown is empty; non-strings and long values are 400', listDb, async ({ call }) => {
-    const ids = async (q) => (await call('GET', `/testimonials?${q}`, { auth: null })).json.data.map((t) => t.id);
-    assert.deepEqual(await ids('grade=11th%20Grade'), ['a']);
-    assert.deepEqual(await ids('grade=Class%20of%202027'), ['b']);
-    assert.deepEqual(await ids('grade=8th%20Grade&category=sat'), ['c']);
-    assert.deepEqual(await ids('grade=11th'), []);
-    assert.deepEqual(await ids('grade=9th%20Grade'), []);
-    assert.deepEqual(await ids('grade='), []);
-    assert.equal((await call('GET', `/testimonials?grade=${'x'.repeat(41)}`, { auth: null })).status, 400);
-    assert.equal((await call('GET', `/testimonials?grade=${'x'.repeat(40)}`, { auth: null })).status, 200);
-    assert.equal((await call('GET', '/testimonials?grade=a&grade=b', { auth: null })).status, 400);
+withApp('GET /testimonials ignores the retired grade query', listDb, async ({ call }) => {
+    for (const q of ['grade=11th%20Grade', 'grade=', `grade=${'x'.repeat(41)}`, 'grade=a&grade=b']) {
+        const r = await call('GET', `/testimonials?${q}`, { auth: null });
+        assert.equal(r.status, 200, q);
+        assert.deepEqual(r.json.data.map((t) => t.id), ['c', 'b', 'a'], q);
+    }
+});
+
+withApp('testimonial writes accept and drop gradeLevel; an edit keeps the stored one', listDb, async ({ call }, db) => {
+    const created = await call('POST', '/testimonials', { body: testimonial({ gradeLevel: '9th Grade', grade: '9th' }) });
+    assert.equal(created.status, 201);
+    assert.ok(!('gradeLevel' in created.json.data) && !('grade' in created.json.data));
+    const stored = db.get(`testimonials/${created.json.data.id}`);
+    assert.ok(!('gradeLevel' in stored) && !('grade' in stored));
+
+    const edited = await call('PUT', '/testimonials/a', { body: testimonial({ gradeLevel: '12th Grade' }) });
+    assert.equal(edited.status, 200);
+    assert.ok(!('gradeLevel' in edited.json.data));
+    assert.equal(db.get('testimonials/a').gradeLevel, '11th Grade');
 });
 
 withApp('GET /testimonials role filter and timeouts', listDb, async ({ call }) => {

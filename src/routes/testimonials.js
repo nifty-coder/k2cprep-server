@@ -17,7 +17,6 @@ const normalizeTestimonial = (id, r) => {
         pictureUrl: typeof rec.pictureUrl === 'string' ? rec.pictureUrl : null,
         reviewerName: typeof rec.reviewerName === 'string' ? rec.reviewerName : '',
         reviewerRole: rec.reviewerRole === 'Parent/Guardian' ? 'Parent/Guardian' : 'Student',
-        gradeLevel: typeof rec.gradeLevel === 'string' ? rec.gradeLevel : '',
         isVerified: rec.isVerified === true,
         reviewDate: typeof rec.reviewDate === 'string' ? rec.reviewDate : '',
         categories: toArray(rec.categories),
@@ -42,15 +41,12 @@ const createTestimonialRouter = ({ getDb, requireAdmin, withTimeout, DbTimeoutEr
         res.status(503).json({ status: "error", message: "Testimonials service is not configured" });
 
     router.get('/testimonials', async (req, res) => {
-        const { category, role, grade } = req.query;
+        const { category, role } = req.query;
         if (category !== undefined && !isWellFormedTag(category)) {
             return res.status(400).json({ status: "error", message: "Invalid category" });
         }
         if (role !== undefined && (typeof role !== 'string' || !ROLES.includes(role))) {
             return res.status(400).json({ status: "error", message: "Unknown role" });
-        }
-        if (grade !== undefined && (typeof grade !== 'string' || grade.length > 40)) {
-            return res.status(400).json({ status: "error", message: "Invalid grade" });
         }
         const db = getDb();
         if (!db) return notConfigured(res);
@@ -61,7 +57,6 @@ const createTestimonialRouter = ({ getDb, requireAdmin, withTimeout, DbTimeoutEr
             let list = Object.keys(raw).map((id) => normalizeTestimonial(id, raw[id]));
             if (category) list = list.filter((t) => testimonialMatchesCategory(t.categories, category));
             if (role) list = list.filter((t) => t.reviewerRole === role);
-            if (grade !== undefined) list = list.filter((t) => t.gradeLevel === grade);
             list.sort((a, b) =>
                 b.reviewDate.localeCompare(a.reviewDate) || b.createdAt.localeCompare(a.createdAt));
             res.status(200).json({ status: "success", data: list });
@@ -123,7 +118,10 @@ const createTestimonialRouter = ({ getDb, requireAdmin, withTimeout, DbTimeoutEr
                 // forces a retry with the real server value if the record exists.
                 if (current === null || typeof current !== 'object') return null;
                 const createdAt = typeof current.createdAt === 'string' ? current.createdAt : now;
-                return { ...value, createdAt, updatedAt: now };
+                const record = { ...value, createdAt, updatedAt: now };
+                // gradeLevel is retired but older records keep it; an edit must not erase it.
+                if (current.gradeLevel !== undefined) record.gradeLevel = current.gradeLevel;
+                return record;
             }));
             if (!result.committed || !result.snapshot.exists()) {
                 return res.status(404).json({ status: "error", message: "Testimonial not found" });

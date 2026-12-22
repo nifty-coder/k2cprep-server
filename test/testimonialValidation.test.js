@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateTestimonial: validate, GRADE_LEVELS } = require('../src/validation/testimonialValidation');
+const { validateTestimonial: validate } = require('../src/validation/testimonialValidation');
 const { matchesCategory, testimonialMatchesCategory } = require('../src/validation/testimonialCategories');
 
 const TAGS = new Set(['sat', 'high-school', 'high-school/algebra-2', 'high-school/geometry', 'middle-school', 'middle-school/math-6']);
@@ -9,7 +9,6 @@ const validateTestimonial = (body, tags = TAGS) => validate(body, tags);
 const valid = () => ({
     reviewerName: '  Maya R. ',
     reviewerRole: 'Student',
-    gradeLevel: '11th Grade',
     reviewDate: '2026-10-05',
     categories: ['sat', 'high-school/algebra-2'],
     quote: ' Great tutor. '
@@ -30,7 +29,7 @@ test('isVerified false is respected, non-boolean rejected', () => {
     assert.ok(validateTestimonial({ ...valid(), isVerified: 'yes' }).errors.isVerified);
 });
 
-for (const field of ['reviewerName', 'reviewerRole', 'gradeLevel', 'reviewDate', 'categories', 'quote']) {
+for (const field of ['reviewerName', 'reviewerRole', 'reviewDate', 'categories', 'quote']) {
     test(`missing ${field}`, () => {
         const b = valid();
         delete b[field];
@@ -41,7 +40,6 @@ for (const field of ['reviewerName', 'reviewerRole', 'gradeLevel', 'reviewDate',
 test('blank and overlong strings rejected', () => {
     assert.ok(validateTestimonial({ ...valid(), reviewerName: '   ' }).errors.reviewerName);
     assert.ok(validateTestimonial({ ...valid(), reviewerName: 'x'.repeat(81) }).errors.reviewerName);
-    assert.ok(validateTestimonial({ ...valid(), gradeLevel: 'x'.repeat(41) }).errors.gradeLevel);
     assert.ok(validateTestimonial({ ...valid(), quote: 'x'.repeat(2001) }).errors.quote);
     assert.deepEqual(validateTestimonial({ ...valid(), quote: 'x'.repeat(2000) }).errors, {});
 });
@@ -134,17 +132,10 @@ test('categories come from the set that is passed in', () => {
     assert.throws(() => validate(valid(), ['sat']), TypeError);
 });
 
-test('grade level: list, legacy format, trimming', () => {
-    assert.deepEqual(GRADE_LEVELS, ['6th Grade', '7th Grade', '8th Grade', '9th Grade', '10th Grade', '11th Grade', '12th Grade', 'Graduated']);
-    for (const g of GRADE_LEVELS) assert.deepEqual(validateTestimonial({ ...valid(), gradeLevel: g }).errors, {}, g);
-    assert.equal(validateTestimonial({ ...valid(), gradeLevel: '  8th Grade ' }).value.gradeLevel, '8th Grade');
-    assert.equal(validateTestimonial({ ...valid(), gradeLevel: 'Class of 2027' }).value.gradeLevel, 'Class of 2027');
-});
-
-test('grade level: anything else is rejected', () => {
-    for (const g of ['5th Grade', '13th Grade', 'graduated', 'Class of 27', 'Class of 20277', 'Class of 2027x', '8th grade', 'Freshman', 5, null, ['8th Grade']]) {
-        assert.ok(validateTestimonial({ ...valid(), gradeLevel: g }).errors.gradeLevel, String(g));
+test('retired grade keys from older clients are accepted and stripped', () => {
+    for (const g of ['11th Grade', 'Class of 2027', 'Freshman', '', 5, null, ['8th Grade'], 'x'.repeat(500)]) {
+        const { value, errors } = validateTestimonial({ ...valid(), gradeLevel: g, grade: g });
+        assert.deepEqual(errors, {}, String(g));
+        assert.ok(!('gradeLevel' in value) && !('grade' in value));
     }
-    assert.equal(validateTestimonial({ ...valid(), gradeLevel: 'Freshman' }).errors.gradeLevel, 'Choose a grade level from the list');
-    assert.equal(validateTestimonial({ ...valid(), gradeLevel: '  ' }).errors.gradeLevel, 'Grade level is required');
 });
