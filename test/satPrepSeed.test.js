@@ -18,7 +18,12 @@ test('seed passes validation unchanged and matches the spec', () => {
     assert.equal(record.plans[1].badge, null);
     assert.ok(!JSON.stringify(record).includes('Most Popular'));
     assert.equal(record.highlights.length, 3);
-    assert.equal(record.addOns.length, 3);
+    assert.equal(record.addOnsHeading, 'Additional Prep Options');
+    assert.deepEqual(record.addOns.map((a) => [a.title, a.prices, a.points.length]), [
+        ['1-on-1 Data-Driven Test Reviews', ['$40 / Hour'], 5],
+        ['Digital SAT Practice Bundle', ['$100 for 3 Months', '$250 for 12 Months'], 4]
+    ]);
+    assert.deepEqual(record.addOns[0].points.slice(1, 3).map((p) => p.label), ['Fast Correct (<10 sec)', 'Slow Correct (>120 sec)']);
 });
 
 test('seeding writes only when /programs/sat-prep is absent, and survives the database round trip', async () => {

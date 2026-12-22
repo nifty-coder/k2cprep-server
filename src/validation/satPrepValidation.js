@@ -14,7 +14,8 @@ const SAT_LIMITS = {
     rows: 20, rowLabel: 60,
     plans: 6, planName: 60, badgeText: 30, ctaLabel: 30, price: 30, cellLines: 3, cellLine: 200,
     premiumTitle: 80, premiumDetail: 80, premiumPrice: 40,
-    addOnsHeading: 80, addOns: 6, addOnTitle: 80, addOnPrice: 40, addOnDescription: 300
+    addOnsHeading: 80, addOns: 6, addOnTitle: 80, addOnPrices: 4, addOnPrice: 40, addOnDescription: 300,
+    addOnPoints: 8, addOnPointLabel: 60, addOnPointText: 200
 };
 
 const COLOR_SET = new Set(BADGE_COLORS);
@@ -82,6 +83,23 @@ const validateValues = (raw, optionIds, rowIds, errors, path) => {
         values[optionId] = { price: value.price, cells };
     }
     return values;
+};
+
+// Add-ons saved before `prices` existed have a single `price` string.
+const addOnPriceList = (a) => (a.prices === undefined || a.prices === null
+    ? (a.price === undefined || a.price === null ? [] : [a.price])
+    : a.prices);
+
+const validatePrices = (raw, errors, path) => {
+    if (!Array.isArray(raw) || raw.length === 0) { errors[path] = 'Add at least one price'; return []; }
+    if (raw.length > SAT_LIMITS.addOnPrices) { errors[path] = `Use at most ${SAT_LIMITS.addOnPrices} prices`; return []; }
+    const out = [];
+    raw.forEach((price, i) => {
+        const holder = {};
+        reqString({ price }, 'price', 'Price', SAT_LIMITS.addOnPrice, errors, `${path}.${i}`, holder);
+        if (holder.price !== undefined) out.push(holder.price);
+    });
+    return out;
 };
 
 const validateBadge = (raw, errors, path) => {
@@ -171,9 +189,15 @@ const validateSatPrep = (body) => {
     const addOns = list(body.addOns, { label: 'add-on', path: 'addOns', max: SAT_LIMITS.addOns }, errors, (a, p) => {
         const out = {};
         reqString(a, 'title', 'Add-on title', SAT_LIMITS.addOnTitle, errors, `${p}.title`, out);
-        optString(a, 'price', 'Add-on price', SAT_LIMITS.addOnPrice, errors, `${p}.price`, out);
+        const prices = validatePrices(addOnPriceList(a), errors, `${p}.prices`);
         optString(a, 'description', 'Add-on description', SAT_LIMITS.addOnDescription, errors, `${p}.description`, out);
-        return { title: out.title, price: out.price, description: out.description };
+        const points = list(a.points, { label: 'point', path: `${p}.points`, max: SAT_LIMITS.addOnPoints }, errors, (point, pp) => {
+            const clean = {};
+            optString(point, 'label', 'Point label', SAT_LIMITS.addOnPointLabel, errors, `${pp}.label`, clean);
+            reqString(point, 'text', 'Point text', SAT_LIMITS.addOnPointText, errors, `${pp}.text`, clean);
+            return { label: clean.label, text: clean.text };
+        });
+        return { title: out.title, prices, description: out.description, points };
     });
 
     if (Object.keys(errors).length) return { value: null, errors };
@@ -233,7 +257,12 @@ const normalizeSatPrep = (raw) => {
             priceText: str(premium && premium.priceText)
         },
         addOnsHeading: str(raw.addOnsHeading),
-        addOns: objects(raw.addOns).map((a) => ({ title: str(a.title), price: str(a.price), description: str(a.description) })),
+        addOns: objects(raw.addOns).map((a) => ({
+            title: str(a.title),
+            prices: toList(addOnPriceList(a)).filter((x) => typeof x === 'string' && x !== ''),
+            description: str(a.description),
+            points: objects(a.points).map((point) => ({ label: str(point.label), text: str(point.text) }))
+        })),
         createdAt: str(raw.createdAt),
         updatedAt: str(raw.updatedAt)
     };

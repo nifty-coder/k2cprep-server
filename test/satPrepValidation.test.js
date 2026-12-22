@@ -49,11 +49,54 @@ test('error paths for bad input', () => {
         ['premium.priceText', (b) => { b.premium.priceText = ''; }],
         ['premium.isVisible', (b) => { b.premium.isVisible = 'no'; }],
         ['addOns.0.title', (b) => { b.addOns[0].title = ''; }],
-        ['addOns.0.description', (b) => { b.addOns[0].description = 'x'.repeat(301); }]
+        ['addOns.0.description', (b) => { b.addOns[0].description = 'x'.repeat(301); }],
+        ['addOns', (b) => { b.addOns = Array(7).fill(b.addOns[0]); }],
+        ['addOns.1.prices', (b) => { delete b.addOns[1].prices; }],
+        ['addOns.1.prices', (b) => { b.addOns[1].prices = []; }],
+        ['addOns.1.prices', (b) => { b.addOns[1].prices = '$1'; }],
+        ['addOns.1.prices', (b) => { b.addOns[1].prices = Array(5).fill('$1'); }],
+        ['addOns.1.prices.0', (b) => { b.addOns[1].prices[0] = ' '; }],
+        ['addOns.1.prices.1', (b) => { b.addOns[1].prices[1] = 'x'.repeat(41); }],
+        ['addOns.0.points', (b) => { b.addOns[0].points = Array(9).fill(b.addOns[0].points[0]); }],
+        ['addOns.0.points', (b) => { b.addOns[0].points = 'text'; }],
+        ['addOns.0.points.1', (b) => { b.addOns[0].points[1] = 'text'; }],
+        ['addOns.0.points.1.label', (b) => { b.addOns[0].points[1].label = 'x'.repeat(61); }],
+        ['addOns.0.points.2.text', (b) => { b.addOns[0].points[2].text = ''; }],
+        ['addOns.0.points.2.text', (b) => { b.addOns[0].points[2].text = 'x'.repeat(201); }]
     ];
     for (const [path, mutate] of cases) assert.deepEqual(errorsFor(mutate), [path], path);
     assert.ok(errorsFor((b) => { b.options[1].id = 'full'; }).includes('options.1.id'));
     assert.deepEqual(Object.keys(validateSatPrep([]).errors), ['body']);
+});
+
+test('add-ons accept the limits, and label, description and points are optional', () => {
+    const b = body();
+    b.addOns = Array(6).fill({
+        title: 'x'.repeat(80), prices: Array(4).fill('x'.repeat(40)), description: 'x'.repeat(300),
+        points: Array(8).fill({ label: 'x'.repeat(60), text: 'x'.repeat(200) })
+    });
+    assert.deepEqual(validateSatPrep(b).errors, {});
+    b.addOns = [{ title: ' T ', prices: [' $1 '] }, { title: 'U', prices: ['$2'], points: [{ text: ' only text ' }] }];
+    assert.deepEqual(validateSatPrep(b).value.addOns, [
+        { title: 'T', prices: ['$1'], description: '', points: [] },
+        { title: 'U', prices: ['$2'], description: '', points: [{ label: '', text: 'only text' }] }
+    ]);
+});
+
+test('a legacy add-on price becomes prices only when prices is absent', () => {
+    const b = body();
+    b.addOns = [{ title: 'Old', price: '$40' }, { title: 'New', price: '$1', prices: ['$2'] }];
+    const { value, errors } = validateSatPrep(b);
+    assert.deepEqual(errors, {});
+    assert.deepEqual(value.addOns.map((a) => a.prices), [['$40'], ['$2']]);
+    assert.equal(value.addOns.some((a) => 'price' in a), false);
+    assert.deepEqual(errorsFor((x) => { x.addOns = [{ title: 'Old', price: '' }]; }), ['addOns.0.prices.0']);
+
+    const read = normalizeSatPrep({ addOns: [{ title: 'Old', price: '$40' }, { title: 'None', price: '' }] });
+    assert.deepEqual(read.addOns, [
+        { title: 'Old', prices: ['$40'], description: '', points: [] },
+        { title: 'None', prices: [], description: '', points: [] }
+    ]);
 });
 
 test('strings are trimmed, unknown fields and orphan cells are dropped, missing cells are []', () => {

@@ -9,7 +9,8 @@
     "test": "node --test \"test/**/*.test.js\"",
     "seed:programs": "node scripts/seedPrograms.js",
     "seed:sat": "node scripts/seedSatPrep.js",
-    "migrate:sat": "node scripts/migrateSatPrep.js"
+    "migrate:sat": "node scripts/migrateSatPrep.js",
+    "update:sat-addons": "node scripts/updateSatAddOns.js"
   },
   "keywords": [],
   "author": "",

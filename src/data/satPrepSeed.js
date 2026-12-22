@@ -16,7 +16,6 @@ const ROWS = [
 const DESMOS = '✓ Included';
 const ADD_ON_REVIEWS = 'Add-on ($40/hr)';
 const STUDY_MATERIAL = 'Included (Concept & strategy decks, elimination techniques)';
-const PLATFORM_DESCRIPTION = 'Full access to prep platform, skill-based worksheets, and 15 full-length practice tests.';
 
 // `entries` are in ROWS order; an array is one line per element.
 const option = (price, entries) => ({
@@ -136,11 +135,31 @@ const SEED_SAT_PREP = {
             ]))
     ],
     premium: { isVisible: true, title: 'SAT Premium Package', detail: '1-on-1 Tutoring', priceText: 'Contact for Price' },
-    addOnsHeading: 'Self-Study & Add-On Options',
+    addOnsHeading: 'Additional Prep Options',
     addOns: [
-        { title: '1-on-1 Test Review Sessions', price: '$40 / Hour', description: 'Practice Test & College Board Question Bank Reviews' },
-        { title: 'Platform Only Access', price: '$100 for 3 Months', description: PLATFORM_DESCRIPTION },
-        { title: 'Platform Only Access', price: '$250 for 12 Months', description: PLATFORM_DESCRIPTION }
+        {
+            title: '1-on-1 Data-Driven Test Reviews',
+            prices: ['$40 / Hour'],
+            description: 'Our digital platform tracks time per question, answer changes, and revisits so every 1-on-1 session targets exact score leaks:',
+            points: [
+                { label: 'Incorrect Answers', text: 'Reteach missing foundational concepts.' },
+                { label: 'Fast Correct (<10 sec)', text: 'Verify true mastery rather than lucky guesses.' },
+                { label: 'Slow Correct (>120 sec)', text: 'Teach faster strategies and pacing shortcuts.' },
+                { label: 'Changed Answers', text: 'Sharpen elimination and reduce second-guessing.' },
+                { label: 'Revisited Questions', text: 'Build confidence on topics causing hesitation.' }
+            ]
+        },
+        {
+            title: 'Digital SAT Practice Bundle',
+            prices: ['$100 for 3 Months', '$250 for 12 Months'],
+            description: 'Full independent access to the K2C Prep digital testing environment:',
+            points: [
+                { label: '12 Full-Length Digital Practice Tests', text: 'Mimics the official College Board Bluebook interface and timing.' },
+                { label: 'Skill-Based Worksheets', text: 'Targeted drills organized by math and reading/writing topic.' },
+                { label: 'Question-Level Analytics', text: 'Automated tracking of time spent, answer changes, and revisits.' },
+                { label: 'Performance Dashboard', text: 'Clear breakdown of strengths, weaknesses, and score trends.' }
+            ]
+        }
     ]
 };
 

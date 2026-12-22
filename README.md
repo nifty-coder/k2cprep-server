@@ -30,5 +30,6 @@ test/             tests (*.test.js) and helpers/
 | `npm run seed:programs` | Seed `/programs` when empty (`-- --dry-run` to preview) |
 | `npm run seed:sat` | Seed the SAT Prep record when absent (`-- --dry-run` to preview) |
 | `npm run migrate:sat` | Move `/satPrep` to `/programs/sat-prep` (`-- --dry-run` to preview) |
+| `npm run update:sat-addons` | Replace the SAT Prep add-ons and their heading with the seed's (`-- --dry-run` to preview) |
 
 Settings are read from `.env`; `.env.example` lists the names.
