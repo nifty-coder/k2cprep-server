@@ -35,8 +35,8 @@ const SEED_SAT_PREP = {
         { icon: 'target', title: 'Rigorous Practice', text: 'Quizzes and full-length tests' }
     ],
     options: [
-        { id: 'full', name: 'Full SAT', detail: '(Math + English)' },
-        { id: 'single', name: 'Single Subject', detail: '(Math or English)' }
+        { id: 'full', name: 'Full SAT', detail: '(Math + Reading & Writing)' },
+        { id: 'single', name: 'Single Subject', detail: '(Math or Reading & Writing)' }
     ],
     rows: ROWS.map(([id, label]) => ({ id, label })),
     plans: [
@@ -65,7 +65,7 @@ const SEED_SAT_PREP = {
             ])),
         plan('comprehensive', 'Comprehensive',
             option('$1,800', [
-                'First-time test takers building complete Math & English foundations',
+                'First-time test takers building complete Math and Reading & Writing foundations',
                 '6–12 months (covers multiple SAT attempts)',
                 'Up to 7 students',
                 ['20 classes', '(2 hrs each • 40 hrs total)'],
@@ -76,7 +76,7 @@ const SEED_SAT_PREP = {
                 STUDY_MATERIAL
             ]),
             option('$1,050', [
-                'First-time test takers building complete Math or English foundations',
+                'First-time test takers building complete Math or Reading & Writing foundations',
                 '3–6 months (covers multiple SAT attempts)',
                 'Up to 7 students',
                 ['10 classes', '(2 hrs each • 20 hrs total)'],
